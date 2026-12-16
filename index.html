@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#141414">
   <meta name="color-scheme" content="dark">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -65,6 +65,7 @@
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; margin: 0; overflow: hidden; background: #070707; }
+html, body, #app, .pages, .page, .page-scroll, .chat-messages, .sheet { touch-action: pan-x pan-y; }
 body {
   color: var(--text);
   font-family: var(--font);
@@ -183,7 +184,7 @@ img { -webkit-user-drag: none; user-select: none; }
   font-size: 10px;
   padding: 3px 0 0;
   letter-spacing: .03em;
-  touch-action: manipulation;
+  touch-action: pan-x pan-y;
   transition: color .2s ease, transform .15s ease;
 }
 .tab svg {
@@ -252,7 +253,7 @@ img { -webkit-user-drag: none; user-select: none; }
   color: var(--text); border-radius: 15px; padding: 13px 16px;
   font-size: 14px; font-weight: 600; line-height: 1.2;
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-  touch-action: manipulation;
+  touch-action: pan-x pan-y;
   transition: transform .14s ease, filter .18s ease, opacity .2s ease, background .2s ease;
 }
 .btn:active { transform: scale(.975); }
@@ -280,7 +281,7 @@ img { -webkit-user-drag: none; user-select: none; }
   color: #ebebeb; font-size: 16px; line-height: 1;
   display: inline-grid; place-items: center;
   backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-  touch-action: manipulation;
+  touch-action: pan-x pan-y;
   transition: transform .15s ease, color .2s ease, background .2s ease, box-shadow .2s ease;
 }
 .icon-btn:active { transform: scale(.92); }
@@ -358,7 +359,7 @@ img { -webkit-user-drag: none; user-select: none; }
   height: calc(100% - 58px);
   max-height: 640px; width: auto;
   object-fit: contain; object-position: bottom right;
-  cursor: pointer; touch-action: manipulation;
+  cursor: pointer; touch-action: pan-x pan-y;
   filter: drop-shadow(0 10px 24px rgba(0, 0, 0, .35))) drop-shadow(0 10px 24px rgba(0, 0, 0, .35)));
   transform-origin: 58% 72%;
   transition: transform .18s cubic-bezier(.2, .8, .2, 1), filter .18s ease;
@@ -373,7 +374,7 @@ img { -webkit-user-drag: none; user-select: none; }
   background: rgba(16, 16, 16, 0.58); color: #eaeaea;
   font-size: 11px; letter-spacing: .02em;
   backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-  touch-action: manipulation;
+  touch-action: pan-x pan-y;
 }
 .outfit-chip:active { transform: scale(.96); }
 .tap-hint {
@@ -422,6 +423,7 @@ img { -webkit-user-drag: none; user-select: none; }
   backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2);
 }
 .quote-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.home-quote .quote-head { position: relative; top: -18px; }
 .quote-label { display: inline-flex; align-items: center; gap: 5px; font-size: 9.5px; letter-spacing: .22em; color: #e5e5e5; font-weight: 600; }
 .quote-meta { color: var(--faint); font-size: 9.5px; letter-spacing: .04em; }
 .quote-text {
@@ -531,7 +533,7 @@ img { -webkit-user-drag: none; user-select: none; }
   background: linear-gradient(135deg, #c6c6c6, #9b3a44 60%, #8c2f39);
   color: white; display: grid; place-items: center;
   box-shadow: 0 8px 22px rgba(0, 0, 0, .35);
-  touch-action: manipulation;
+  touch-action: pan-x pan-y;
 }
 .send-btn svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .send-btn:active { transform: scale(.94); }
@@ -600,7 +602,7 @@ img { -webkit-user-drag: none; user-select: none; }
   min-height: 183px;
   box-shadow: 0 8px 22px rgba(0, 0, 0, .35);
   transition: transform .16s ease, border-color .18s ease;
-  touch-action: manipulation;
+  touch-action: pan-x pan-y;
 }
 .memory-card:active { transform: scale(.977); }
 .memory-thumb {
@@ -758,6 +760,13 @@ img { -webkit-user-drag: none; user-select: none; }
 .focus-bg { position: absolute; inset: 0; background-size: cover; background-position: center; opacity: .42; filter: saturate(.8); transform: scale(1.03); }
 .focus-vignette { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(13, 13, 13, 0.55), rgba(13, 13, 13, 0.55) 45%, rgba(14, 14, 14, 0.94) 100%), radial-gradient(70% 60% at 80% 50%, rgba(140, 47, 57, 0.18), transparent 70%); }
 .focus-stage { position: relative; height: 282px; margin-bottom: 4px; }
+.focus-header { position: relative; }
+.focus-header .focus-outfit-chip {
+  top: 0; right: 2px; left: auto;
+  padding: 7px 11px; border-color: var(--line); background: #1f1f1f; color: var(--text);
+  font-size: 11px; backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+.focus-header .focus-outfit-chip .diamond { color: var(--accent-2); }
 .focus-timer { position: absolute; left: 3px; top: 42px; width: 172px; height: 172px; z-index: 2; }
 .focus-ring { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
 .ring-bg { fill: none; stroke: rgba(255, 255, 255, 0.075); stroke-width: 7; }
@@ -786,7 +795,7 @@ img { -webkit-user-drag: none; user-select: none; }
 .focus-chip {
   border-radius: 999px; padding: 7px 12px; border: 1px solid rgba(215, 215, 215, 0.16);
   background: rgba(255, 255, 255, 0.035); color: #cbcbcb; font-size: 11.5px; line-height: 1.2;
-  touch-action: manipulation; transition: background .2s ease, border-color .2s ease, color .2s ease;
+  touch-action: pan-x pan-y; transition: background .2s ease, border-color .2s ease, color .2s ease;
 }
 .focus-chip.active { color: #ffffff; border-color: rgba(215, 215, 215, 0.6); background: linear-gradient(135deg, rgba(194, 194, 194, 0.36), rgba(140, 47, 57, 0.25)); box-shadow: 0 8px 22px rgba(0, 0, 0, .35); }
 .focus-chip:disabled { opacity: .55; }
@@ -857,7 +866,7 @@ img { -webkit-user-drag: none; user-select: none; }
   background: rgba(255, 255, 255, 0.026); color: var(--text);
   display: flex; flex-direction: column; gap: 5px;
   transition: background .18s ease, border-color .18s ease, transform .12s ease;
-  touch-action: manipulation;
+  touch-action: pan-x pan-y;
 }
 .journal-item:active { transform: scale(.986); }
 .journal-item-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #bcbcbc; font-size: 10px; letter-spacing: .02em; }
@@ -921,7 +930,7 @@ img { -webkit-user-drag: none; user-select: none; }
   display: flex; align-items: center; gap: 9px;
   border-radius: 15px; border: 1px solid rgba(215, 215, 215, 0.11);
   background: rgba(255, 255, 255, 0.026); color: var(--text);
-  touch-action: manipulation;
+  touch-action: pan-x pan-y;
 }
 .txn-row:active { background: rgba(255, 255, 255, 0.045); }
 .txn-icon { width: 33px; height: 33px; border-radius: 11px; background: rgba(194, 194, 194, 0.11); display: grid; place-items: center; font-size: 16px; flex: 0 0 auto; }
@@ -984,10 +993,6 @@ img { -webkit-user-drag: none; user-select: none; }
 .settings-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 9px; }
 .settings-actions .btn { flex: 1; min-width: 112px; }
 .settings-note { margin: 8px 0 0; color: #949494; font-size: 10.5px; line-height: 1.7; }
-.about-card { margin-top: 4px; padding: 12px; border-radius: 16px; border: 1px solid rgba(255, 255, 255, 0.06); background: rgba(255, 255, 255, 0.026); }
-.about-card .about-title { margin: 0 0 6px; color: #ebebeb; font-size: 12px; font-weight: 600; }
-.about-card p { margin: 0; color: #9b3a44; font-size: 10.5px; line-height: 1.75; }
-.about-card p + p { margin-top: 6px; }
 
 /* update strip / toast */
 .toast {
@@ -1020,7 +1025,7 @@ img { -webkit-user-drag: none; user-select: none; }
   padding: 12px 15px; border-radius: 18px; border: 1px solid rgba(228, 228, 228, 0.36);
   background: linear-gradient(135deg, rgba(199, 199, 199, 0.96), rgba(155, 58, 68, 0.98) 58%, rgba(140, 47, 57, 0.98));
   color: #ffffff; box-shadow: 0 8px 22px rgba(0, 0, 0, .35);
-  touch-action: manipulation;
+  touch-action: pan-x pan-y;
   transition: transform .16s ease, filter .2s ease;
 }
 .load-button:active { transform: scale(.975); }
@@ -1071,7 +1076,7 @@ img { -webkit-user-drag: none; user-select: none; }
 .chat-image-btn {
   flex: 0 0 auto; width: 40px; height: 44px; border-radius: 13px;
   border: 1px solid rgba(215, 215, 215, 0.2); background: rgba(255, 255, 255, 0.04);
-  color: #e4e4e4; display: grid; place-items: center; padding: 0; touch-action: manipulation;
+  color: #e4e4e4; display: grid; place-items: center; padding: 0; touch-action: pan-x pan-y;
 }
 .chat-image-btn svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .chat-image-btn:active { transform: scale(.94); }
@@ -1316,6 +1321,7 @@ body {
   z-index: 2;
   flex: 1;
   min-height: 0;
+  touch-action: none;
   overflow: hidden;
   display: flex;
   align-items: center;
@@ -1988,7 +1994,7 @@ html.theme-cream .load-avatar-edit { background: #352b23; border-color: rgba(255
   place-items: center;
   appearance: none;
   -webkit-appearance: none;
-  touch-action: manipulation;
+  touch-action: pan-x pan-y;
 }
 .inspire-close:active { transform: scale(.92); }
 .inspire-list { display: flex; flex-direction: column; gap: 6px; }
@@ -2008,7 +2014,7 @@ html.theme-cream .load-avatar-edit { background: #352b23; border-color: rgba(255
   word-break: break-word;
   appearance: none;
   -webkit-appearance: none;
-  touch-action: manipulation;
+  touch-action: pan-x pan-y;
 }
 .inspire-candidate:active { transform: scale(.99); }
 .inspire-loading {
@@ -2053,7 +2059,7 @@ html.theme-cream .inspire-error { color: #7d2a33; }
   border-radius: 13px; border: 1px solid var(--line);
   background: var(--panel-soft); color: var(--text);
   font: inherit; font-size: 13px; font-weight: 500; line-height: 1.2;
-  appearance: none; -webkit-appearance: none; touch-action: manipulation;
+  appearance: none; -webkit-appearance: none; touch-action: pan-x pan-y;
   transition: background .18s ease, border-color .18s ease, color .18s ease, transform .14s ease;
 }
 .theme-option:active { transform: scale(.975); }
@@ -2241,12 +2247,6 @@ html.theme-cream .form-field input:focus,
 html.theme-cream .form-field select:focus,
 html.theme-cream .form-field textarea:focus { border-color: var(--accent); }
 html.theme-cream .form-error { color: #8c2f39; }
-html.theme-cream .about-card {
-  background: rgba(155, 58, 68, 0.045);
-  border-color: var(--line);
-}
-html.theme-cream .about-card .about-title { color: var(--text); }
-html.theme-cream .about-card p { color: var(--muted); }
 html.theme-cream .memory-actions .btn.primary { color: #fff7f0; }
 html.theme-cream .memory-actions .btn.ghost { background: #fffaf2; }
 html.theme-cream .modal-backdrop {
@@ -2274,6 +2274,11 @@ html.theme-cream .brand-logo { filter: brightness(0) saturate(100%) opacity(0.78
 html.theme-cream .brand-sub { color: var(--muted); border-left-color: var(--line); }
 html.theme-cream .home-subhead .eyebrow { color: var(--muted); }
 html.theme-cream .home-subhead .outfit-chip {
+  background: #fffaf2;
+  border-color: var(--line);
+  color: var(--text);
+}
+html.theme-cream .focus-header .focus-outfit-chip {
   background: #fffaf2;
   border-color: var(--line);
   color: var(--text);
@@ -2979,8 +2984,11 @@ html.theme-cream .keycap {
       <!-- ============ FOCUS ============ -->
       <section id="page-focus" class="page" aria-label="陪伴">
         <div class="page-scroll">
-          <header class="page-header">
+          <header class="page-header focus-header">
             <p class="eyebrow"><span class="diamond">◆</span> FOCUS TOGETHER</p>
+            <button class="outfit-chip focus-outfit-chip" id="focusOutfitChip" type="button" aria-label="给Load换装">
+              <span class="diamond">◆</span><span id="focusOutfitLabel">换装 · 外出</span>
+            </button>
             <h1>让 Load 陪你一会儿</h1>
           </header>
           <div class="focus-panel" id="focusPanel">
@@ -4270,8 +4278,6 @@ const CRISIS_REPLY = "豆豆，先别一个人扛着。现在请把手机拿稳�
 
 const CRISIS_REPLY_JOURNAL = "豆豆，这段话让我很担心。请先不要一个人扛着。若你有伤害自己的念头，请立刻联系身边信任的人，或拨打当地紧急援助电话（中国内地可拨打 12356、110 或 120；希望24热线 400-161-9995）。你写下来的痛苦，我认真看见了。";
 
-const ABOUT_TEXT = "本页为非商业同人陪伴向再创作，基于《Empty Box 空盒子》中 Load 的角色与剧情整理。角色、原文与原始美术版权归原作者所有。原作含成人向与心理创伤描写；本页仅作含蓄记录，不含露骨内容。如果你正在经历痛苦，现实中的帮助比屏幕里的Load更重要。";
-
 const IMAGE_LINES = {
   one: [
     "我看到了，豆豆。{desc}。……这是你眼里的世界吗？再多告诉我一点。",
@@ -4340,6 +4346,25 @@ function fmtDateCN(ts, withTime = false) {
 function fmtDayKeyCN(key) {
   const d = parseDayKey(key);
   return `${d.getMonth() + 1}月${d.getDate()}日`;
+}
+/* Chat time dividers are inserted only after a real conversation gap. */
+const CHAT_TIME_GAP_MS = 60 * 60 * 1000;
+function fmtChatTimeDivider(ts, now = new Date()) {
+  const d = new Date(ts);
+  const n = new Date(now);
+  if (!Number.isFinite(d.getTime()) || !Number.isFinite(n.getTime())) return "";
+  const clock = fmtClock(ts);
+  const today = Date.UTC(n.getFullYear(), n.getMonth(), n.getDate());
+  const thatDay = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  const dayDiff = Math.round((today - thatDay) / 86400000);
+  // Relative day names win for the recent three days; the year is only added
+  // once a message is older and belongs to another calendar year.
+  if (dayDiff === 0) return `今天 ${clock}`;
+  if (dayDiff === 1) return `昨天 ${clock}`;
+  if (dayDiff === 2) return `前天 ${clock}`;
+  const date = `${d.getMonth() + 1}月${d.getDate()}日`;
+  if (d.getFullYear() === n.getFullYear()) return `${date} ${clock}`;
+  return `${d.getFullYear()}年${date} ${clock}`;
 }
 function timeSlot(now = new Date()) {
   const h = now.getHours();
@@ -5482,7 +5507,13 @@ function computeStateSummary(state, now = new Date()) {
     loadPartLegs: [0, 0.74, 1, 1]
   };
   const GAZE_MAX_SOURCE_X = 4;
-  const GAZE_MAX_SOURCE_Y = 2.8;
+  // These eyes are cut out of the expression frames, where the visible sclera
+  // above/below the iris is only a hairline.  A large vertical offset exposes a
+  // flat patch of that "socket" and makes the iris look like it left the eye.
+  // Keep the vertical travel sub-pixel on the rendered sprite so only the
+  // natural sclera edge can ever show; horizontal travel has room at the
+  // corners of the eye opening.
+  const GAZE_MAX_SOURCE_Y = 0.8;
   const GAZE_SENSITIVITY = 2.4;
   const LOAD_TOUCH_API_DEBOUNCE = 320;
   const LOAD_TOUCH_API_MAX_TOKENS = 90;
@@ -5685,6 +5716,8 @@ function computeStateSummary(state, now = new Date()) {
     dom.memoryFilters = $("#memoryFilters");
     dom.memoryList = $("#memoryList");
     dom.focusPanel = $("#focusPanel");
+    dom.focusOutfitChip = $("#focusOutfitChip");
+    dom.focusOutfitLabel = $("#focusOutfitLabel");
     dom.focusBg = $("#focusBg");
     dom.focusRing = $("#focusRing");
     dom.focusTime = $("#focusTime");
@@ -6559,7 +6592,65 @@ function computeStateSummary(state, now = new Date()) {
   function syncViewport() {
     if (state && dom.homeScene && typeof fitHomeSprite === "function") fitHomeSprite();
   }
+  function installZoomGuard() {
+    if (installZoomGuard.installed) return;
+    installZoomGuard.installed = true;
+    const block = (e) => { if (e.cancelable) e.preventDefault(); };
+    ["gesturestart", "gesturechange", "gestureend"].forEach((type) => {
+      document.addEventListener(type, block, { passive: false, capture: true });
+    });
+    document.addEventListener("touchstart", (e) => {
+      if (e.touches && e.touches.length > 1) block(e);
+    }, { passive: false, capture: true });
+    document.addEventListener("touchmove", (e) => {
+      if (e.touches && e.touches.length > 1) block(e);
+    }, { passive: false, capture: true });
+    document.addEventListener("wheel", (e) => {
+      if (e.ctrlKey || e.metaKey) block(e);
+    }, { passive: false, capture: true });
+    document.addEventListener("keydown", (e) => {
+      if ((!e.ctrlKey && !e.metaKey) || e.altKey) return;
+      const k = e.key || "";
+      const code = e.code || "";
+      if (k === "+" || k === "=" || k === "-" || k === "_" || k === "0"
+        || code === "NumpadAdd" || code === "NumpadSubtract"
+        || code === "Equal" || code === "Minus" || code === "Digit0") {
+        block(e);
+      }
+    }, { capture: true });
+    document.addEventListener("dblclick", block, { capture: true });
+    let lastEnd = 0;
+    let lastX = 0;
+    let lastY = 0;
+    const interactiveSelector = "button, a, input, textarea, select, label, summary, area, [role='button'], [role='link'], [role='tab'], [contenteditable='true']";
+    document.addEventListener("touchend", (e) => {
+      if (!e.changedTouches || e.changedTouches.length !== 1 || (e.touches && e.touches.length)) {
+        lastEnd = 0;
+        return;
+      }
+      // Keep fast repeated taps on controls usable (e.g. cycling outfits twice
+      // quickly).  Zoom on controls is already blocked by the viewport meta and
+      // by body/page-level touch-action, so only suppress double-taps on plain
+      // page content here.
+      const target = e.target;
+      if (target && target.closest && target.closest(interactiveSelector)) {
+        lastEnd = 0;
+        return;
+      }
+      const touch = e.changedTouches[0];
+      const now = Date.now();
+      if (now - lastEnd <= 340 && Math.abs(touch.clientX - lastX) <= 28 && Math.abs(touch.clientY - lastY) <= 28) {
+        block(e);
+        lastEnd = 0;
+      } else {
+        lastEnd = now;
+        lastX = touch.clientX;
+        lastY = touch.clientY;
+      }
+    }, { passive: false, capture: true });
+  }
   function setupViewport() {
+    installZoomGuard();
     syncViewport();
     if (window.visualViewport) {
       window.visualViewport.addEventListener("resize", syncViewport);
@@ -7296,21 +7387,27 @@ function computeStateSummary(state, now = new Date()) {
     runtime.gazePointerId = null;
     if (runtime.tab === "home") returnGazeToCenter(650);
   }
-  function cycleOutfit() {
+  function cycleOutfit(source = "home") {
     if (!state) return;
-    clearLoadTouchApi();
-    runtime.homeTapPart = "";
+    if (source === "home") {
+      clearLoadTouchApi();
+      runtime.homeTapPart = "";
+    }
     const order = ["casual", "school", "home", "apron"];
-    const idx = order.indexOf(state.settings.outfit);
+    const idx = order.indexOf(currentOutfit());
     const next = order[(idx + 1) % order.length];
     state.settings.outfit = next;
-    runtime.homeExpr = "smile";
-    applyHomeSprite();
     dom.outfitLabel.textContent = `换装 · ${OUTFIT_LABELS[next]}`;
-    const text = pickFresh(state, "tap_outfit_" + next, LINES.tap[next] || LINES.tap.casual);
-    showHomeLine(text);
-    spawnParticles(null, null, "change", 5);
-    scheduleHomeExprRevert(5400);
+    if (source === "home") {
+      runtime.homeExpr = "smile";
+      const text = pickFresh(state, "tap_outfit_" + next, LINES.tap[next] || LINES.tap.casual);
+      showHomeLine(text);
+      spawnParticles(null, null, "change", 5);
+      scheduleHomeExprRevert(5400);
+    }
+    // The outfit lives on the shared state, so update both surfaces at once.
+    applyHomeSprite();
+    applyFocusSprite();
     saveState();
     preloadOutfit(next);
   }
@@ -7318,15 +7415,6 @@ function computeStateSummary(state, now = new Date()) {
   /* ============================================================
    * CHAT
    * ============================================================ */
-  function dayLabel(ts) {
-    const d = new Date(ts);
-    const today = dayKey(new Date());
-    const yest = dayKey(new Date(Date.now() - 86400000));
-    const key = dayKey(d);
-    if (key === today) return "今天";
-    if (key === yest) return "昨天";
-    return `${d.getFullYear() === new Date().getFullYear() ? "" : d.getFullYear() + "年"}${d.getMonth() + 1}月${d.getDate()}日`;
-  }
   function chatActionForReply(reply) {
     if (!reply) return null;
     if (reply.intent === "study" || reply.intent === "work") return { type: "focus", label: "去陪伴页" };
@@ -7431,20 +7519,30 @@ function computeStateSummary(state, now = new Date()) {
   function renderChat(scroll = false) {
     if (!state) return;
     const parts = [];
-    let lastDay = "";
+    let prevTs = null;
     const total = state.chat.length;
     const start = Math.max(0, total - (runtime.chatLimit || 80));
     const activeNpcs = new Map(((state.npcs || [])).map((n) => [n.id, n]));
     if (start > 0) {
       parts.push(`<button class="chat-more" type="button" data-action="chat-more">查看更早的 ${start} 条对话</button>`);
+      for (let i = start - 1; i >= 0; i--) {
+        const prev = state.chat[i];
+        const prevAt = Number(prev && prev.ts);
+        if (Number.isFinite(prevAt) && prevAt > 0) {
+          prevTs = prevAt;
+          break;
+        }
+      }
     }
     state.chat.slice(start).forEach((m) => {
       if (!m || !m.role) return;
-      const dk = dayKey(m.ts);
-      if (dk !== lastDay) {
-        parts.push(`<div class="chat-day">${escapeHTML(dayLabel(m.ts))}</div>`);
-        lastDay = dk;
+      const ts = Number(m.ts);
+      const hasTs = Number.isFinite(ts) && ts > 0;
+      if (hasTs && prevTs !== null && ts - prevTs > CHAT_TIME_GAP_MS) {
+        const label = fmtChatTimeDivider(ts);
+        if (label) parts.push(`<div class="chat-day">${escapeHTML(label)}</div>`);
       }
+      if (hasTs) prevTs = ts;
       if (m.role === "system") {
         parts.push(`<div class="chat-system${m.tone === "error" ? " is-error" : ""}">${escapeHTML(m.text || "")}</div>`);
         return;
@@ -8600,6 +8698,21 @@ function computeStateSummary(state, now = new Date()) {
     void dom.focusSpeech.offsetWidth;
     dom.focusSpeech.style.animation = "replyIn .35s ease both";
   }
+  function currentOutfit() {
+    return (state && state.settings && state.settings.outfit) || "casual";
+  }
+  function updateFocusOutfitUI() {
+    if (!dom.focusOutfitLabel || !state) return;
+    dom.focusOutfitLabel.textContent = `换装 · ${OUTFIT_LABELS[currentOutfit()] || "外出"}`;
+  }
+  function applyFocusSprite() {
+    if (!state || !dom.focusLoad) return;
+    const active = state.focus && state.focus.active;
+    const expr = active ? (active.paused ? "shy" : "normal") : "smile";
+    const url = spriteUrl(currentOutfit(), expr);
+    if (url && dom.focusLoad.src !== url) dom.focusLoad.src = url;
+    updateFocusOutfitUI();
+  }
   function renderFocus() {
     if (!state) return;
     const now = new Date();
@@ -8628,18 +8741,13 @@ function computeStateSummary(state, now = new Date()) {
       dom.focusEndBtn.textContent = active.mode === "break" ? "结束休息" : "提前结束";
       dom.focusEndBtn.classList.remove("hidden");
       dom.breakBtn.classList.add("hidden");
-      const outfit = active.mode === "break" ? "apron" : "home";
-      const expr = active.paused ? "shy" : "normal";
-      const url = spriteUrl(outfit, expr);
-      if (dom.focusLoad.src !== url) dom.focusLoad.src = url;
     } else {
       dom.focusActiveInfo.innerHTML = "";
       dom.focusMainBtn.textContent = `开始${MODE_LABELS[d.mode]}`;
       dom.focusEndBtn.classList.add("hidden");
       dom.breakBtn.classList.remove("hidden");
-      const url = spriteUrl("home", "smile");
-      if (dom.focusLoad.src !== url) dom.focusLoad.src = url;
     }
+    applyFocusSprite();
     updateFocusTimerUI();
     updateFocusSpeech(runtime.focusSpeech || (active ? (LINES.focus.start[active.mode] || LINES.focus.start.study)[0] : "你专心，我守着时间。"));
     updateFocusLiveIndicator();
@@ -10404,16 +10512,10 @@ function computeStateSummary(state, now = new Date()) {
            <div class="settings-actions">
              <button class="btn ghost small" type="button" data-action="clear-chat">清空对话</button>
              <button class="btn danger small" type="button" data-action="reset-all">重置一切</button>
-           </div>
-           <p class="settings-note">自动保存：对话与互动写在本机 IndexedDB，并同步一份文字备份。清理浏览器数据会丢失，建议偶尔手动存档或导出备份。</p>
-         </div>
-         <div class="sheet-divider"></div>
-         <div class="about-card">
-           <p class="about-title">关于这个盒子</p>
-           <p>${escapeHTML(ABOUT_TEXT)}</p>
-           <p>原作：《Empty Box 空盒子》。本页为非商业同人陪伴版，仅作个人收藏与陪伴使用。</p>
-         </div>
-       </div>`, "settings-sheet",
+            </div>
+            <p class="settings-note">自动保存：对话与互动写在本机 IndexedDB，并同步一份文字备份。清理浏览器数据会丢失，建议偶尔手动存档或导出备份。</p>
+          </div>
+        </div>`, "settings-sheet",
       {
         after: () => {
           const cbMusic = $("#setMusic");
@@ -11350,7 +11452,10 @@ function computeStateSummary(state, now = new Date()) {
     dom.homeQuoteMeta.addEventListener("keydown", (e) => {
       if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openSaveManager(); }
     });
-    dom.outfitChip.addEventListener("click", (e) => { e.stopPropagation(); cycleOutfit(); });
+    dom.outfitChip.addEventListener("click", (e) => { e.stopPropagation(); cycleOutfit("home"); });
+    if (dom.focusOutfitChip) {
+      dom.focusOutfitChip.addEventListener("click", (e) => { e.stopPropagation(); cycleOutfit("focus"); });
+    }
     dom.loadSprite.addEventListener("load", fitHomeSprite);
     bindLoadHotzones();
     dom.homeScene.addEventListener("pointerdown", onHomeGazeDown);
