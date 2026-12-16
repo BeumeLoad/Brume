@@ -68,7 +68,8 @@ img { -webkit-user-drag: none; user-select: none; }
   position: relative;
   width: 100%;
   max-width: 480px;
-  height: var(--appH, 100dvh);
+  height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   background: var(--bg);
   isolation: isolate;
@@ -87,7 +88,8 @@ img { -webkit-user-drag: none; user-select: none; }
       #070707;
   }
   #app {
-    height: calc(var(--appH, 100vh) - 36px);
+    height: calc(100vh - 36px);
+    height: calc(100dvh - 36px);
     border-radius: 34px;
     border: 1px solid rgba(214, 214, 214, 0.16);
     box-shadow: 0 8px 22px rgba(0, 0, 0, .35);
@@ -1140,6 +1142,8 @@ img { -webkit-user-drag: none; user-select: none; }
 }
 html, body {
   height: 100%;
+  height: 100vh;
+  height: 100dvh;
   margin: 0;
   padding: 0;
   overflow: hidden;
@@ -1156,13 +1160,13 @@ body {
   width: 100%;
   max-width: 480px;
   height: 100vh;
-  height: var(--appH, 100dvh);
+  height: 100dvh;
   background: #141414;
   color: var(--text);
 }
 @media (min-width: 600px) {
   body { padding: 0; background: #141414; }
-  #app { height: 100vh; height: var(--appH, 100dvh); border-radius: 0; border: 0; box-shadow: none; }
+  #app { height: 100vh; height: 100dvh; border-radius: 0; border: 0; box-shadow: none; }
 }
 #mainApp, .pages, .page, #page-home, #page-chat { background: #141414; }
 #app, .page, .sheet, .btn, input, textarea, select, button { color-scheme: dark; }
@@ -5018,9 +5022,6 @@ function computeStateSummary(state, now = new Date()) {
    * 视口与基础
    * ============================================================ */
   function syncViewport() {
-    const vv = window.visualViewport;
-    const h = vv ? vv.height : window.innerHeight;
-    document.documentElement.style.setProperty("--appH", Math.round(h) + "px");
     if (state && dom.homeScene && typeof fitHomeSprite === "function") fitHomeSprite();
   }
   function setupViewport() {
