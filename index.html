@@ -2866,6 +2866,51 @@ html.theme-cream .keycap {
   color: #fff7f0;
 }
 
+/* =========================================================
+   Keyboard / iOS standalone viewport stability
+   =========================================================
+   iOS 26 standalone PWAs can collapse the layout viewport after the
+   software keyboard closes (innerHeight / 100dvh shrink by ~safe-area
+   height and do not recover until the app is relaunched).  The large
+   viewport unit still reaches the physical screen edge, so the shell
+   uses it as a progressive enhancement in the installed shell.
+
+   During keyboard sessions the JS shell lock pins html/body/#app to the
+   pre-keyboard height and reserves --keyboard-inset at the bottom of the
+   app content.  Only the input area (and the sheet above it) adapts; the
+   page itself is never translated.  Internal scroll positions are
+   restored separately by the keyboard guard in app.js. */
+html, body { overscroll-behavior: none; }
+
+@media (display-mode: standalone) and (pointer: coarse) {
+  html, body, #app {
+    height: 100vh;
+    height: 100dvh;
+    height: 100lvh;
+  }
+}
+
+@media (pointer: coarse) {
+  html.pwa-standalone,
+  html.pwa-standalone body,
+  html.pwa-standalone #app {
+    height: 100vh;
+    height: 100dvh;
+    height: 100lvh;
+  }
+}
+
+html.keyboard-root-locked,
+html.keyboard-root-locked body,
+html.keyboard-root-locked #app {
+  height: var(--keyboard-locked-height, 100dvh) !important;
+}
+
+#mainApp { padding-bottom: var(--keyboard-inset, 0px); }
+
+/* Keep the bottom sheet above the software keyboard instead of under it. */
+.modal { bottom: var(--keyboard-inset, 0px); }
+
   </style>
 </head>
 <body>
@@ -5521,6 +5566,15 @@ function computeStateSummary(state, now = new Date()) {
   const LOAD_AVATAR_MAX_CHARS = 420000;
   const LOAD_AVATAR_SIZE = 320;
   const LOAD_AVATAR_QUALITY = 0.86;
+  /* Keyboard / viewport guard.  See the section near setupViewport(). */
+  const KEYBOARD_MIN_OCCLUSION = 120;
+  const KEYBOARD_OCCLUSION_RATIO = 0.15;
+  const KEYBOARD_END_DELAY_MS = 180;
+  const KEYBOARD_REVEAL_MARGIN = 14;
+  const NON_TEXT_INPUT_TYPES = new Set([
+    "button", "checkbox", "color", "file", "hidden", "image",
+    "radio", "range", "reset", "submit"
+  ]);
 
   function runtimeDefaults() {
     return {
@@ -5579,6 +5633,17 @@ function computeStateSummary(state, now = new Date()) {
   let loadCustomAvatar = "";
   let loadCustomAvatarUrl = "";
   const dom = {};
+  const viewportGuard = {
+    ready: false,
+    session: null,
+    restingHeight: 0,
+    keyboardOpen: false,
+    inset: 0,
+    syncRaf: 0,
+    endTimer: 0,
+    orientationTimer: 0,
+    orientation: ""
+  };
 
   /* ============================================================
    * 资源缓存：把内嵌 data URI 按需转成 blob URL，避免在 DOM 中重复巨大字符串
@@ -6649,8 +6714,457 @@ function computeStateSummary(state, now = new Date()) {
       }
     }, { passive: false, capture: true });
   }
+
+  /* ============================================================
+   * 键盘 / 视口稳定层
+   *
+   * 键盘弹出时只允许输入区适配，不能整体平移页面。输入框聚焦时锁定
+   * 键盘前的外壳高度，键盘收起后先让 CSS 恢复自然高度，再实测一次；
+   * 若 WebKit 把高度留在了缩小后的值（iOS 独立 PWA 的已知问题），就
+   * 继续保留键盘前的像素高度。这里只“补回”被压小的外壳，不会把本来
+   * 恢复得更大的视口再次压小。
+   *
+   * 根元素不是阅读滚动容器（页面内容用 .page-scroll / .chat-messages /
+   * .sheet 内部滚动）。因此这里恢复的只是键盘前的根滚动原点，不负责
+   * 把用户滚回顶部；各阅读容器会在键盘收起前单独快照、单独恢复。
+   * ============================================================ */
+  function isTextEntry(el) {
+    if (!el || !el.tagName) return false;
+    if (el.isContentEditable) return true;
+    if (el.tagName === "TEXTAREA") return true;
+    if (el.tagName !== "INPUT") return false;
+    const type = String(el.getAttribute("type") || "text").toLowerCase();
+    return !NON_TEXT_INPUT_TYPES.has(type);
+  }
+  function isIOSDevice() {
+    try {
+      if (/iPad|iPhone|iPod/.test(navigator.userAgent || "")) return true;
+      return navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
+    } catch (e) {
+      return false;
+    }
+  }
+  function isTouchLayout() {
+    try {
+      if (navigator.maxTouchPoints > 0) return true;
+      return !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+    } catch (e) {
+      return false;
+    }
+  }
+  function isStandalonePwaView() {
+    try {
+      if (navigator.standalone === true) return true;
+      return !!(window.matchMedia && (
+        window.matchMedia("(display-mode: standalone)").matches
+        || window.matchMedia("(display-mode: fullscreen)").matches
+      ));
+    } catch (e) {
+      return false;
+    }
+  }
+  function viewportOrientation() {
+    let angle = window.orientation;
+    try {
+      const so = window.screen && window.screen.orientation;
+      if (so && typeof so.angle === "number") angle = so.angle;
+    } catch (e) {}
+    if (angle == null) angle = window.innerWidth > window.innerHeight ? 90 : 0;
+    return String(angle);
+  }
+  function activeTextEntry() {
+    const el = document.activeElement;
+    return isTextEntry(el) ? el : null;
+  }
+  function rootShellHeight() {
+    if (!dom.app) return 0;
+    const rect = dom.app.getBoundingClientRect();
+    return Math.max(0, Number(rect && rect.height) || 0);
+  }
+  function desiredFullShellHeight() {
+    let h = rootShellHeight();
+    // 独立 PWA 的屏幕高度才是物理屏幕的全高。Safari 标签页里 screen.height
+    // 还包含浏览器工具栏，不能直接拿来当页面高度。
+    if (isTouchLayout() && isIOSDevice() && isStandalonePwaView()) {
+      const screenH = Number(window.screen && window.screen.height);
+      if (Number.isFinite(screenH) && screenH > h) h = screenH;
+    }
+    if (!h) h = Number(window.innerHeight) || 0;
+    return h;
+  }
+  function visibleViewportHeight() {
+    const vv = window.visualViewport;
+    if (!vv) return Math.max(0, Number(window.innerHeight) || 0);
+    return Math.max(0, (Number(vv.height) || 0) * (Number(vv.scale) || 1));
+  }
+  function keyboardOcclusion(baseHeight) {
+    const vv = window.visualViewport;
+    if (!vv || !baseHeight) return 0;
+    const scale = Number(vv.scale) || 1;
+    if (Math.abs(scale - 1) > 0.02) return 0;
+    return Math.max(0, Math.round(baseHeight - (Number(vv.height) || 0) * scale));
+  }
+  function keyboardThreshold(baseHeight) {
+    return Math.max(KEYBOARD_MIN_OCCLUSION, Math.round((Number(baseHeight) || 0) * KEYBOARD_OCCLUSION_RATIO));
+  }
+
+  function lockRootHeight(height) {
+    const h = Math.round(Number(height) || 0);
+    if (!h) return;
+    document.documentElement.style.setProperty("--keyboard-locked-height", h + "px");
+    document.documentElement.classList.add("keyboard-root-locked");
+  }
+  function unlockRootHeight() {
+    document.documentElement.classList.remove("keyboard-root-locked");
+    document.documentElement.style.removeProperty("--keyboard-locked-height");
+  }
+  function setKeyboardInset(next) {
+    const n = Math.max(0, Math.round(Number(next) || 0));
+    if (n === viewportGuard.inset) return;
+    viewportGuard.inset = n;
+    if (n > 0) document.documentElement.style.setProperty("--keyboard-inset", n + "px");
+    else document.documentElement.style.removeProperty("--keyboard-inset");
+  }
+  function setKeyboardOpen(open) {
+    const next = !!open;
+    if (viewportGuard.keyboardOpen === next) return;
+    viewportGuard.keyboardOpen = next;
+    if (dom.app) dom.app.classList.toggle("keyboard-open", next);
+  }
+
+  function addScrollEntry(list, el, kind) {
+    if (!el || !el.isConnected) return;
+    list.push({
+      el, kind,
+      top: el.scrollTop, left: el.scrollLeft,
+      height: el.scrollHeight, width: el.scrollWidth,
+      children: el.childElementCount,
+      userScrolled: false
+    });
+  }
+  function snapshotScrollEntries() {
+    const list = [];
+    const modalOpen = !!(dom.modal && dom.modal.classList.contains("open"));
+    if (modalOpen) {
+      $$(".sheet", dom.modal).forEach((el) => addScrollEntry(list, el, "sheet"));
+    } else if (dom.pages) {
+      const active = $(".page.active", dom.pages);
+      if (active) {
+        $$(".page-scroll", active).forEach((el) => addScrollEntry(list, el, "page"));
+        if (active.id === "page-chat" && dom.chatMessages) addScrollEntry(list, dom.chatMessages, "chat");
+      }
+    }
+    return list;
+  }
+  function markIntentionalScroll(el) {
+    const session = viewportGuard.session;
+    if (!session || !el) return;
+    for (let i = 0; i < (session.entries || []).length; i++) {
+      if (session.entries[i].el === el) {
+        session.entries[i].userScrolled = true;
+        return;
+      }
+    }
+  }
+  function restoreScrollEntries(session) {
+    if (!session) return;
+    const modalOpen = !!(dom.modal && dom.modal.classList.contains("open"));
+    (session.entries || []).forEach((entry) => {
+      const el = entry.el;
+      if (!el || !el.isConnected || entry.userScrolled) return;
+      if (entry.kind === "sheet" && !modalOpen) return;
+      const resized = Math.abs(el.scrollHeight - entry.height) > 24
+        || Math.abs(el.scrollWidth - entry.width) > 24
+        || (entry.kind === "chat" && el.childElementCount !== entry.children);
+      // 新内容出现、或用户主动发送/切换后，页面通常会由应用自己滚到新位置；
+      // 这类主动变化不覆盖。只有键盘布局造成的位移才回滚。
+      if (resized) return;
+      try {
+        if (Math.abs(el.scrollTop - entry.top) > 0.5) el.scrollTop = entry.top;
+        if (Math.abs(el.scrollLeft - entry.left) > 0.5) el.scrollLeft = entry.left;
+      } catch (e) {}
+    });
+  }
+  function restoreRootOrigin(session) {
+    const x = session && Number.isFinite(session.rootX) ? session.rootX : 0;
+    const y = session && Number.isFinite(session.rootY) ? session.rootY : 0;
+    if (Math.abs((window.scrollX || 0) - x) > 0.5 || Math.abs((window.scrollY || 0) - y) > 0.5) {
+      try { window.scrollTo(x, y); } catch (e) {}
+    }
+    const root = document.scrollingElement || document.documentElement;
+    if (root) {
+      try {
+        if (Math.abs(root.scrollLeft - x) > 0.5) root.scrollLeft = x;
+        if (Math.abs(root.scrollTop - y) > 0.5) root.scrollTop = y;
+      } catch (e) {}
+    }
+    if (document.body) {
+      try {
+        if (Math.abs(document.body.scrollLeft - x) > 0.5) document.body.scrollLeft = x;
+        if (Math.abs(document.body.scrollTop - y) > 0.5) document.body.scrollTop = y;
+      } catch (e) {}
+    }
+    // iOS 26 can leave the visual viewport panned even after the layout scroll
+    // returns. Keep trying to pull the root origin back while a keyboard
+    // session is ending; the real reading position lives in the inner scrollers.
+    const vv = window.visualViewport;
+    if (session && vv && Math.abs((Number(vv.scale) || 1) - 1) < 0.02 && (Number(vv.offsetTop) || 0) > 0.5) {
+      try { window.scrollTo(x, y); } catch (e) {}
+    }
+  }
+  function keepRootOriginDuringSession() {
+    if (viewportGuard.session) restoreRootOrigin(viewportGuard.session);
+  }
+  function handleKeyboardWindowScroll() {
+    if (viewportGuard.session) keepRootOriginDuringSession();
+  }
+  function handleKeyboardUserScroll(e) {
+    const session = viewportGuard.session;
+    if (!session) return;
+    const target = e.target;
+    // 在输入框内拖动光标、选择文字不算“用户滚动了页面”；避免误伤恢复。
+    if (isTextEntry(target)) return;
+    let el = null;
+    if (target && target.closest) el = target.closest(".page-scroll, .chat-messages, .sheet");
+    if (!el) return;
+    for (let i = 0; i < (session.entries || []).length; i++) {
+      if (session.entries[i].el === el) {
+        session.entries[i].userScrolled = true;
+        return;
+      }
+    }
+  }
+
+  function revealFocusedTextControl() {
+    if (!viewportGuard.keyboardOpen) return;
+    const target = activeTextEntry();
+    if (!target) return;
+    const modalOpen = !!(dom.modal && dom.modal.classList.contains("open"));
+    const scroller = modalOpen ? target.closest(".sheet") : target.closest(".page-scroll");
+    if (!scroller || scroller.scrollHeight <= scroller.clientHeight + 1) return;
+    const session = viewportGuard.session;
+    if (session) {
+      const entry = (session.entries || []).find((it) => it.el === scroller);
+      if (entry && entry.userScrolled) return;
+    }
+    const sr = scroller.getBoundingClientRect();
+    const tr = target.getBoundingClientRect();
+    const stickyTop = scroller.classList.contains("sheet")
+      ? (scroller.querySelector(".sheet-top") || {}).offsetHeight || 0
+      : 0;
+    const top = Math.max(sr.top, 0) + stickyTop + KEYBOARD_REVEAL_MARGIN;
+    const bottom = Math.min(sr.bottom, visibleViewportHeight()) - KEYBOARD_REVEAL_MARGIN;
+    // 只滚动输入框自己的滚动容器，绝不调用 scrollIntoView 或触碰根元素。
+    if (tr.bottom > bottom) {
+      scroller.scrollTop += tr.bottom - bottom;
+    } else if (tr.top < top) {
+      scroller.scrollTop -= top - tr.top;
+    }
+  }
+  function beginKeyboardSession() {
+    if (viewportGuard.session) return;
+    if (!isTouchLayout()) return;
+    const height = desiredFullShellHeight();
+    if (!height) return;
+    const resting = viewportGuard.restingHeight || height;
+    const alreadyShrunk = keyboardOcclusion(resting) > keyboardThreshold(resting);
+    const baseHeight = alreadyShrunk ? Math.max(height, resting) : height;
+    const session = {
+      height: baseHeight,
+      entries: snapshotScrollEntries(),
+      rootX: Number(window.scrollX) || 0,
+      rootY: Number(window.scrollY) || 0,
+      orientation: viewportOrientation(),
+      keyboardSeen: false
+    };
+    viewportGuard.session = session;
+    lockRootHeight(baseHeight);
+    restoreRootOrigin(session);
+  }
+  function cancelKeyboardSessionEnd() {
+    if (!viewportGuard.endTimer) return;
+    clearTimeout(viewportGuard.endTimer);
+    viewportGuard.endTimer = 0;
+  }
+  function scheduleKeyboardSessionEnd(delay) {
+    if (!viewportGuard.session) return;
+    cancelKeyboardSessionEnd();
+    viewportGuard.endTimer = setTimeout(() => {
+      viewportGuard.endTimer = 0;
+      maybeFinishKeyboardSession();
+    }, delay == null ? KEYBOARD_END_DELAY_MS : delay);
+  }
+  function maybeFinishKeyboardSession() {
+    const session = viewportGuard.session;
+    if (!session) return;
+    if (keyboardOcclusion(session.height) > keyboardThreshold(session.height)) return;
+    finishKeyboardSession();
+  }
+  function finishKeyboardSession() {
+    const session = viewportGuard.session;
+    if (!session) return;
+    cancelKeyboardSessionEnd();
+    const sameOrientation = viewportOrientation() === session.orientation;
+    setKeyboardOpen(false);
+    setKeyboardInset(0);
+    unlockRootHeight();
+    if (sameOrientation) {
+      // 先让 CSS 用自然高度测量一次；如果 WebKit 仍把视口留在缩小的
+      // 高度（独立 PWA 已知问题），再锁回键盘前的高度。只补小，不压大。
+      if (rootShellHeight() + 1 < session.height) lockRootHeight(session.height);
+    }
+    restoreRootOrigin(session);
+    if (sameOrientation) restoreScrollEntries(session);
+    viewportGuard.session = null;
+    const h = rootShellHeight();
+    if (h > 0) viewportGuard.restingHeight = Math.max(viewportGuard.restingHeight || 0, h);
+    if (sameOrientation) {
+      requestAnimationFrame(() => {
+        if (!viewportGuard.session) restoreRootOrigin(session);
+      });
+    }
+  }
+
+  function syncKeyboardLayout() {
+    if (!viewportGuard.ready) return;
+    const vv = window.visualViewport;
+    if (!vv) {
+      setKeyboardOpen(false);
+      setKeyboardInset(0);
+      return;
+    }
+    const scale = Number(vv.scale) || 1;
+    if (Math.abs(scale - 1) > 0.02) return;
+    let session = viewportGuard.session;
+    if (!session) {
+      const base = viewportGuard.restingHeight || desiredFullShellHeight();
+      if (keyboardOcclusion(base) > keyboardThreshold(base) && isTouchLayout() && activeTextEntry()) {
+        beginKeyboardSession();
+        session = viewportGuard.session;
+      }
+    }
+    const base = session ? session.height : (viewportGuard.restingHeight || desiredFullShellHeight());
+    const open = keyboardOcclusion(base) > keyboardThreshold(base);
+    const rootH = rootShellHeight();
+    const pan = Math.max(0, Number(vv.offsetTop) || 0);
+    const visibleBottom = Math.min(rootH, visibleViewportHeight() + pan);
+    let inset = open ? Math.max(0, rootH - visibleBottom) : 0;
+    if (inset < 1) inset = 0;
+    setKeyboardInset(inset);
+    setKeyboardOpen(open);
+    if (session) {
+      if (open) {
+        session.keyboardSeen = true;
+        cancelKeyboardSessionEnd();
+        // Keep this synchronous: nested rAFs can be delayed in WebKit while
+        // the keyboard transition is settling, leaving the focused field out
+        // of view even though the sheet has already moved above the keyboard.
+        revealFocusedTextControl();
+      } else if (session.keyboardSeen || !isTextEntry(document.activeElement)) {
+        scheduleKeyboardSessionEnd(KEYBOARD_END_DELAY_MS);
+      }
+      keepRootOriginDuringSession();
+    }
+  }
+  function scheduleKeyboardSync() {
+    if (!viewportGuard.ready || viewportGuard.syncRaf) return;
+    viewportGuard.syncRaf = requestAnimationFrame(() => {
+      viewportGuard.syncRaf = 0;
+      try { syncKeyboardLayout(); } catch (e) {}
+    });
+  }
+
+  function handleKeyboardFocusIn(e) {
+    const target = e.target;
+    if (!isTextEntry(target)) return;
+    if (!viewportGuard.session) beginKeyboardSession();
+    else cancelKeyboardSessionEnd();
+    if (!viewportGuard.session) return;
+    if (viewportGuard.keyboardOpen) revealFocusedTextControl();
+    restoreRootOrigin(viewportGuard.session);
+    scheduleKeyboardSync();
+  }
+  function handleKeyboardFocusOut() {
+    if (!viewportGuard.session) return;
+    setTimeout(() => {
+      const session = viewportGuard.session;
+      if (!session) return;
+      if (isTextEntry(document.activeElement)) return;
+      if (keyboardOcclusion(session.height) > keyboardThreshold(session.height)) return;
+      scheduleKeyboardSessionEnd(80);
+    }, 80);
+  }
+  function resetKeyboardLayoutForOrientation() {
+    cancelKeyboardSessionEnd();
+    if (viewportGuard.session) restoreRootOrigin(viewportGuard.session);
+    viewportGuard.session = null;
+    unlockRootHeight();
+    setKeyboardOpen(false);
+    setKeyboardInset(0);
+    if (viewportGuard.orientationTimer) clearTimeout(viewportGuard.orientationTimer);
+    viewportGuard.orientationTimer = setTimeout(() => {
+      viewportGuard.orientationTimer = 0;
+      viewportGuard.orientation = viewportOrientation();
+      viewportGuard.restingHeight = desiredFullShellHeight();
+      document.documentElement.classList.toggle("pwa-standalone", isStandalonePwaView() && isTouchLayout());
+      stabilizeStandaloneShell();
+      scheduleKeyboardSync();
+    }, 320);
+  }
+  function stabilizeStandaloneShell() {
+    if (!viewportGuard.ready) return false;
+    if (!(isStandalonePwaView() && isTouchLayout() && isIOSDevice())) return false;
+    const screenH = Number(window.screen && window.screen.height);
+    if (!Number.isFinite(screenH) || screenH <= 0) return false;
+    const current = rootShellHeight();
+    if (current > 0 && current + 1 < screenH) {
+      lockRootHeight(screenH);
+      viewportGuard.restingHeight = screenH;
+      return true;
+    }
+    if (current > viewportGuard.restingHeight) viewportGuard.restingHeight = current;
+    return false;
+  }
+  function handleKeyboardVisibilityChange() {
+    if (document.hidden) return;
+    stabilizeStandaloneShell();
+    scheduleKeyboardSync();
+    if (viewportGuard.session && !viewportGuard.keyboardOpen && !activeTextEntry()) {
+      scheduleKeyboardSessionEnd(120);
+    }
+  }
+  function installKeyboardViewportGuard() {
+    if (viewportGuard.ready) return;
+    viewportGuard.ready = true;
+    viewportGuard.orientation = viewportOrientation();
+    document.documentElement.classList.toggle("pwa-standalone", isStandalonePwaView() && isTouchLayout());
+    viewportGuard.restingHeight = desiredFullShellHeight();
+    document.addEventListener("focusin", handleKeyboardFocusIn, true);
+    document.addEventListener("focusout", handleKeyboardFocusOut, true);
+    document.addEventListener("touchmove", handleKeyboardUserScroll, { passive: true, capture: true });
+    document.addEventListener("wheel", handleKeyboardUserScroll, { passive: true, capture: true });
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", scheduleKeyboardSync);
+      window.visualViewport.addEventListener("scroll", scheduleKeyboardSync);
+    }
+    window.addEventListener("resize", scheduleKeyboardSync);
+    window.addEventListener("scroll", handleKeyboardWindowScroll, { passive: true });
+    window.addEventListener("orientationchange", resetKeyboardLayoutForOrientation);
+    document.addEventListener("visibilitychange", handleKeyboardVisibilityChange);
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        stabilizeStandaloneShell();
+        if (rootShellHeight() > (viewportGuard.restingHeight || 0)) {
+          viewportGuard.restingHeight = rootShellHeight();
+        }
+        scheduleKeyboardSync();
+      });
+    });
+  }
+
   function setupViewport() {
     installZoomGuard();
+    installKeyboardViewportGuard();
     syncViewport();
     if (window.visualViewport) {
       window.visualViewport.addEventListener("resize", syncViewport);
@@ -6714,12 +7228,16 @@ function computeStateSummary(state, now = new Date()) {
   }
   function scrollChatToBottom() {
     requestAnimationFrame(() => {
-      if (dom.chatMessages) dom.chatMessages.scrollTop = dom.chatMessages.scrollHeight;
+      if (!dom.chatMessages) return;
+      markIntentionalScroll(dom.chatMessages);
+      dom.chatMessages.scrollTop = dom.chatMessages.scrollHeight;
     });
   }
   function scrollPageTop(pageId) {
     const scroller = $("#" + pageId + " .page-scroll");
-    if (scroller && scroller.scrollTo) scroller.scrollTo({ top: 0, behavior: "smooth" });
+    if (!scroller) return;
+    markIntentionalScroll(scroller);
+    if (scroller.scrollTo) scroller.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   /* ============================================================
@@ -7930,6 +8448,7 @@ function computeStateSummary(state, now = new Date()) {
     setTimeout(() => {
       const bubble = findChatBubbleById(fav.messageId);
       if (!bubble) return;
+      markIntentionalScroll(bubble.closest(".chat-messages, .page-scroll, .sheet"));
       bubble.scrollIntoView({ block: "center", behavior: "smooth" });
       bubble.classList.add("favorite-jump-target");
       setTimeout(() => { try { bubble.classList.remove("favorite-jump-target"); } catch (e) {} }, 1600);
@@ -8426,6 +8945,7 @@ function computeStateSummary(state, now = new Date()) {
     renderJournal();
     setTimeout(() => {
       if (dom.journalReply && dom.journalReply.scrollIntoView) {
+        markIntentionalScroll(dom.journalReply.closest(".page-scroll, .sheet"));
         dom.journalReply.scrollIntoView({ behavior: "smooth", block: "center" });
       }
     }, 60);
@@ -11593,23 +12113,6 @@ function computeStateSummary(state, now = new Date()) {
       closeModal();
     });
     document.addEventListener("pointerdown", maybeRestoreMusicByGesture, { passive: true });
-    document.addEventListener("focusin", (e) => {
-      if (e.target && e.target.matches && e.target.matches("input:not([type=checkbox]):not([type=radio]):not([type=file]), textarea")) {
-        dom.app.classList.add("keyboard-open");
-      }
-    });
-    document.addEventListener("focusout", () => {
-      setTimeout(() => {
-        const ae = document.activeElement;
-        const typing = !!(ae && ae.matches && ae.matches("input:not([type=checkbox]):not([type=radio]):not([type=file]), textarea"));
-        dom.app.classList.toggle("keyboard-open", typing);
-      }, 160);
-    });
-    document.addEventListener("focusin", (e) => {
-      if (dom.modal.classList.contains("open") && e.target && e.target.matches && e.target.matches("input, textarea, select")) {
-        setTimeout(() => { try { e.target.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (err) {} }, 280);
-      }
-    });
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) {
         stopHomeBlink();
