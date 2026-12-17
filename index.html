@@ -5747,9 +5747,14 @@ function computeStateSummary(state, now = new Date()) {
   // above/below the iris is only a hairline.  A large vertical offset exposes a
   // flat patch of that "socket" and makes the iris look like it left the eye.
   // Keep the vertical travel sub-pixel on the rendered sprite so only the
-  // natural sclera edge can ever show; horizontal travel has room at the
-  // corners of the eye opening.
+  // natural sclera edge can ever show.
   const GAZE_MAX_SOURCE_Y = 0.8;
+  // The right side of the visible eye opening is much tighter than the left
+  // (sometimes the iris already touches the eyelid corner).  Limit rightward
+  // travel to a fraction of the leftward budget, and damp it further in the
+  // down-right quadrant where both lids close around the iris.
+  const GAZE_MAX_SOURCE_X_RIGHT = 0.8;
+  const GAZE_DOWN_RIGHT_ATTENUATION = 0.5;
   const GAZE_SENSITIVITY = 2.4;
   const LOAD_TOUCH_API_DEBOUNCE = 320;
   const LOAD_TOUCH_API_MAX_TOKENS = 90;
@@ -7867,11 +7872,17 @@ function computeStateSummary(state, now = new Date()) {
       return Number.isFinite(value) && value >= 0 ? Math.min(fallback, value) : fallback;
     };
     const maxLeft = limit("left", GAZE_MAX_SOURCE_X);
-    const maxRight = limit("right", GAZE_MAX_SOURCE_X);
+    const maxRight = Math.min(limit("right", GAZE_MAX_SOURCE_X), GAZE_MAX_SOURCE_X_RIGHT);
     const maxUp = limit("up", GAZE_MAX_SOURCE_Y);
     const maxDown = limit("down", GAZE_MAX_SOURCE_Y);
-    const dx = nx >= 0 ? nx * maxRight : nx * maxLeft;
-    const dy = ny >= 0 ? ny * maxDown : ny * maxUp;
+    let dx = nx >= 0 ? nx * maxRight : nx * maxLeft;
+    let dy = ny >= 0 ? ny * maxDown : ny * maxUp;
+    if (nx > 0 && ny > 0) {
+      // At full right-down the travel is halved; axis-only moves are untouched.
+      const damping = 1 - GAZE_DOWN_RIGHT_ATTENUATION * nx * ny;
+      dx *= damping;
+      dy *= damping;
+    }
     setGaze(
       (dx / source.w) * 100,
       (dy / source.h) * 100
@@ -9109,7 +9120,7 @@ function computeStateSummary(state, now = new Date()) {
     return archive.notes && typeof archive.notes[id] === "string" ? archive.notes[id] : "";
   }
   function memoryFormCats(currentCat) {
-    const list = ["main", "daily", "special", "ending"];
+    const list = Object.keys(MEMORY_CATS);
     if (currentCat && MEMORY_CATS[currentCat] && !list.includes(currentCat)) list.push(currentCat);
     return list;
   }
@@ -9126,7 +9137,7 @@ function computeStateSummary(state, now = new Date()) {
     const editing = id ? memoryById(id, state) : null;
     if (id && !editing) return;
     let currentCat = editing ? editing.cat : runtime.memoryFilter;
-    if (!MEMORY_CATS[currentCat] || (!editing && currentCat === "now")) currentCat = "main";
+    if (!MEMORY_CATS[currentCat]) currentCat = "main";
     const cats = memoryFormCats(currentCat);
     if (!cats.includes(currentCat)) cats.unshift(currentCat);
     const options = cats.map((key) =>
